@@ -1,0 +1,147 @@
+name: Pomelo CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DXC_RELEASE: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2607
+  REFERENCE_REVISION: 53fc8af123d531f04b3888cd35ad3b5dd13033e4
+
+jobs:
+  windows:
+    name: Windows MSVC + WARP
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      POMELO_WARP: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install pinned DXC
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'dxc.zip'
+          $root = Join-Path $env:RUNNER_TEMP 'dxc'
+          Invoke-WebRequest "$env:DXC_RELEASE/dxc_2026_07_29.zip" -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'a1dfb116ba3eeae6a1582291b53a8e7bf65ad760676bd3194685c8f7367cd241') {
+            throw 'DXC checksum mismatch'
+          }
+          Expand-Archive $archive $root
+          $dxc = @(Get-ChildItem $root -Filter dxc.exe -Recurse | Where-Object { $_.Directory.Name -eq 'x64' })
+          if ($dxc.Count -ne 1) { throw 'Expected one x64 DXC executable' }
+          $dxc[0].Directory.FullName >> $env:GITHUB_PATH
+      - name: Build and test using MSVC and NMAKE
+        shell: cmd
+        run: |
+          @echo off
+          for /f "usebackq delims=" %%I in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%I"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
+          dxc --version || exit /b 1
+          nmake /nologo || exit /b 1
+          nmake /nologo release || exit /b 1
+          nmake /nologo test || exit /b 1
+          nmake /nologo test-gpu || exit /b 1
+          nmake /nologo capture || exit /b 1
+          mkdir ci-output || exit /b 1
+          dumpbin /dependents build\release\pomelo.exe > ci-output\dependencies.txt || exit /b 1
+      - name: Capture one Twin Plumes step on WARP
+        shell: pwsh
+        env:
+          POMELO_DUMP_FIELDS: '1'
+        run: |
+          if (Select-String ci-output/dependencies.txt -Pattern '(vulkan(-1)?|sdl3)\.dll') {
+            throw 'Unexpected Vulkan or SDL runtime dependency'
+          }
+          & build/debug/pomelo_capture.exe inputs/twin_plumes.json 1 ci-output/warp.ppm 160 120 |
+            Tee-Object ci-output/warp.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload WARP results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: warp-results
+          path: ci-output/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  reference:
+    name: Vulkan software reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: tarinyoom/pomelo
+          ref: ${{ env.REFERENCE_REVISION }}
+          path: reference
+          persist-credentials: false
+      - name: Build and run the pinned baseline on lavapipe
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev
+
+          archive="$RUNNER_TEMP/dxc.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "$DXC_RELEASE/linux_dxc_2026_07_29.x86_x64.tar.gz" -o "$archive"
+          echo "55665c87824051ed4774ff3280a79ccbbb7d39243b9736ca5e98222134112d54  $archive" | sha256sum -c
+          mkdir "$RUNNER_TEMP/dxc"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/dxc"
+          dxc="$(find "$RUNNER_TEMP/dxc" -path '*/bin/dxc' -type f -print -quit)"
+          test -x "$dxc"
+          "$dxc" --version
+
+          git -C reference apply "$GITHUB_WORKSPACE/docs/validation/vulkan-reference.patch"
+          cmake -S reference -B reference/build -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON -DPOMELO_DXC_EXECUTABLE="$dxc"
+          cmake --build reference/build --parallel 2 --target demo_gpu_test
+
+          icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -n "$icd"
+          export VK_DRIVER_FILES="$icd"
+          mkdir ci-reference
+          reference/build/demo_gpu_test inputs/twin_plumes.json 1 ci-reference/vulkan |
+            tee ci-reference/vulkan.log
+      - name: Upload Vulkan reference
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vulkan-reference
+          path: ci-reference/
+          if-no-files-found: error
+          retention-days: 7
+
+  parity:
+    name: Compare D3D12 and Vulkan fields
+    needs: [windows, reference]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: warp-results
+          path: ci-output
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vulkan-reference
+          path: ci-reference
+      - name: Compare all five fields at step one
+        shell: bash
+        run: |
+          python3 docs/validation/compare_fields.py ci-reference/vulkan ci-output/warp.ppm \
+            --abs 0.00001 --rel 0.0001 | tee -a "$GITHUB_STEP_SUMMARY"

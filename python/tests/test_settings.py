@@ -1,6 +1,3 @@
-import os
-import subprocess
-import sys
 import threading
 import unittest
 
@@ -151,22 +148,6 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIsInstance(errors[0], RuntimeError)
         self.assertIn('main thread', str(errors[0]))
-
-    def test_headless_startup_failure_and_retry(self):
-        code = '''
-import pomelo
-for settings in [pomelo.Settings(sources=[]), pomelo.Settings(domain_box_opacity=0, sources=[(0,0,0),(0,0,0)])]:
-    try:
-        pomelo.run(settings)
-    except RuntimeError as error:
-        assert 'already running' not in str(error), error
-    else:
-        raise AssertionError('dummy SDL driver unexpectedly supports Vulkan')
-'''
-        env = dict(os.environ, SDL_VIDEODRIVER='dummy')
-        result = subprocess.run([sys.executable, '-c', code], env=env,
-                                capture_output=True, text=True, timeout=20)
-        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == '__main__':

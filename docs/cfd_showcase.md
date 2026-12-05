@@ -1,6 +1,6 @@
 # Periodic CFD showcase
 
-These examples use Pomelo's native Vulkan simulation and volume renderer. They
+These examples use Pomelo's native simulation and volume renderer. They
 are single-phase, incompressible-flow demonstrations with an advected scalar
 that makes the motion visible. In the nonthermal examples, the field called
 `density` is dye concentration, not a varying material density or a liquid
@@ -235,11 +235,10 @@ Example decks select these settings without rewriting the solver shaders.
 The optional camera zoom and lower box-grid opacity are presentation changes
 needed to keep the smaller ring and evolving dye readable. Increasing the ring
 dye width to 0.12 affects only the initial tracer, not its velocity field.
-Native stepping continues through the existing `VulkanBackend`, and rendering
-continues through the existing volume-view/ray-march path.
+On Windows, D3D12 runs the compute steps and full-window ray marcher. The
+committed [historical images](captures.md) predate the backend migration.
 
 For reproducibility, record the source revision, complete input deck,
-simulation step count, output size, camera angles, and Vulkan device alongside
-each capture. A software Vulkan implementation still executes the native
-compute/render path; it should be identified as software rendering rather than
-presented as discrete-GPU performance.
+simulation step count, output size, camera angles, backend, and adapter alongside
+each capture. A software adapter runs the GPU code but is not representative
+of discrete-GPU performance.

@@ -1,18 +1,19 @@
 # Pomelo Python API
 
-From the repository root:
+From the repository root in a Visual Studio Developer Command Prompt with DXC on PATH:
 
-```sh
+```bat
 python -m pip install ./python
 python python/examples/twin_plumes.py
 python -m unittest discover -s python/tests
 ```
 
-Building requires C++20, CMake, Vulkan development support, SPIR-V-capable DXC,
-and the native SDL build prerequisites. SDL is fetched by CMake. This initial
-package supports local source installation on Linux and interpreter-specific
-CPython wheels; it does not promise portable binary wheels. A Vulkan driver and
-desktop display are required to run. Importing initializes no graphics resources.
+The extension uses the same MSVC, NMAKE, Windows SDK, and DirectX Shader
+Compiler build as the standalone executable. This package supports local
+source installation on Windows 11 with a normal release CPython interpreter
+and a matching Visual Studio toolchain architecture. It does not promise
+portable binary wheels. Running requires a D3D12-capable device and desktop
+session. Importing initializes no graphics resources.
 
 ```python
 import pomelo
@@ -89,15 +90,16 @@ the GIL so other Python threads can progress. It snapshots settings, so edits do
 not affect an active run. Ctrl-C raises `KeyboardInterrupt` after cleanup,
 including when minimized. Sequential runs create fresh windows and simulations;
 overlapping or reentrant runs fail. Notebook and existing GUI event-loop
-integration have not been validated; shared SDL ownership is unsupported.
+integration have not been validated.
 
 Python bindings, package code, tests, and examples live in `python/`. The root
-C++ build remains independent, with `POMELO_BUILD_PYTHON` defaulting to OFF.
+C++ build remains independent of Python.
 
 Desktop integration tests are opt-in and run bounded subprocesses:
 
-```sh
-POMELO_TEST_GUI=1 python -m unittest discover -s python/tests
+```bat
+set POMELO_TEST_GUI=1
+python -m unittest discover -s python/tests
 ```
 
 They check interruption, fresh sequential runs, settings snapshots, and Python

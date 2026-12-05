@@ -2,19 +2,15 @@
 
 ## Try it interactively
 
-```sh
-git fetch origin
-git switch --track origin/feature/cfd-showcase
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-./build/pomelo inputs/taylor_green.json
-./build/pomelo inputs/vortex_ring.json
-./build/pomelo inputs/double_shear_layer.json
+```bat
+nmake release
+build\release\pomelo.exe inputs\taylor_green.json
+build\release\pomelo.exe inputs\vortex_ring.json
+build\release\pomelo.exe inputs\double_shear_layer.json
 ```
 
-If the branch already exists locally, switch to it and fast-forward it instead
-of creating it again. Close each window before launching the next example.
-The existing input-deck CLI is unchanged. Left-drag to orbit.
+Run these from the repository root in a Visual Studio Developer Command Prompt.
+Close each window before launching the next example. Left-drag to orbit.
 
 **Start with Taylor–Green:** the dye sheets visibly fold through a three-dimensional
 velocity field. The ring is a compact, self-propelled toroidal tracer; the shear
@@ -25,7 +21,7 @@ for speed and changes the trajectory.
 
 ## What these images are
 
-These are actual 1280×960 framebuffer readbacks from Pomelo's Vulkan volume
+These historical images are actual 1280×960 framebuffer readbacks from Pomelo's former Vulkan volume
 renderer, after the native compute solver advanced the stated number of steps.
 They are **not** generated illustrations or CPU reconstructions. The PNG
 conversion preserves the RGB bytes without enhancement, sharpening, or edits.
@@ -92,16 +88,15 @@ through numerical diffusion. Final pressure residual RMS / RHS RMS:
 Per-image capture metadata, source revision, and image hashes are kept in
 [screenshots/](screenshots/).
 
-## Reproduce captures
+## Capture the same decks on Windows
 
-The optional tool leaves the normal application launch unchanged:
+The optional offscreen tool uses the current D3D12 backend:
 
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPOMELO_BUILD_CAPTURE=ON
-cmake --build build --parallel
-./build/pomelo_capture inputs/taylor_green.json 60 taylor_green.ppm 1280 960
-./build/pomelo_capture inputs/vortex_ring.json 30 vortex_ring.ppm 1280 960
-./build/pomelo_capture inputs/double_shear_layer.json 240 shear.ppm 1280 960
+```bat
+nmake CFG=release capture
+build\release\pomelo_capture.exe inputs\taylor_green.json 60 taylor_green.ppm 1280 960
+build\release\pomelo_capture.exe inputs\vortex_ring.json 30 vortex_ring.ppm 1280 960
+build\release\pomelo_capture.exe inputs\double_shear_layer.json 240 shear.ppm 1280 960
 python deployment/ppm_to_png.py taylor_green.ppm taylor_green.png
 python deployment/ppm_to_png.py vortex_ring.ppm vortex_ring.png
 python deployment/ppm_to_png.py shear.ppm shear.png
@@ -110,29 +105,22 @@ python deployment/ppm_to_png.py shear.ppm shear.png
 Use `0` steps for an initial-state image. An optional final argument saves
 intermediate checkpoints without restarting the trajectory:
 
-```sh
-./build/pomelo_capture inputs/double_shear_layer.json 360 shear.ppm 1280 960 60
+```bat
+build\release\pomelo_capture.exe inputs\double_shear_layer.json 360 shear.ppm 1280 960 60
 ```
 
 This writes `shear-frame000060.ppm`, `shear-frame000120.ppm`, and so on, plus
-`shear.ppm` for the final requested step. Console output records simulated time,
-pressure diagnostics, device, iteration budget, and validation results. Capture
-is CPU-heavy on a software Vulkan implementation; those timings are not a GPU
-performance benchmark.
+`shear.ppm` for the final requested step. See the [migration validation
+procedure](d3d12_validation.md) for the Windows smoke tests and comparisons to
+the pre-migration revision. The images committed here are not D3D12 results.
 
-## Verification
+## Historical capture verification
 
-- Complete Release build: application, optional capture executable, and tests
-- CTest: all six tests pass, including three preset trajectories and a nondefault
-  odd pressure-iteration count to verify correct pressure-image selection
-- CPU tests: legacy deck parity, all eight example decks, strict new-field
-  validation, finite/bounded initial data, zero heat, and matching discrete
-  divergence on both 64³ and odd/non-cubic test grids
-- GPU tests: finite fields, bounded dye, no heat, nontrivial evolution, and a
-  positive-temperature regression proving thermal-off prevents buoyant acceleration
-- Python extension builds; seven non-GUI tests pass; one GUI test remains unverified
-- Final-image bytes match with and without capture checkpoints in short runs
-- No changes to the advection, divergence, pressure, projection, or smoke shaders
+The historical capture run used the old backend's Release build and CTest suite.
+All six Vulkan-era tests passed, including three preset trajectories and a
+nondefault odd pressure-iteration count. Selected captures reported zero Vulkan
+synchronization errors, and short runs produced the same final image with or
+without intermediate checkpoints.
 
 See [the assessment and equations](cfd_showcase.md) and the
 [input-deck specification](../plans/input_format.md). These are qualitative

@@ -1,8 +1,12 @@
 # Pomelo
 
-A C++20 smoke and single-phase flow visualizer using SDL3 and Vulkan. Compute shaders evolve a density/tracer field, temperature, and velocity, and a full-window ray marcher renders the scalar field.
+A C++20 smoke and single-phase flow visualizer for Windows 11, built with
+Direct3D 12 and Dear ImGui. HLSL compute shaders evolve a density/tracer field,
+temperature, and velocity. A full-window ray marcher renders the scalar field.
 
 ## Flow previews
+
+These previews are historical captures made before the D3D12 migration.
 
 ![Double shear-layer evolution from step 0 to step 360](docs/screenshots/double_shear_layer-timelapse.gif)
 
@@ -21,43 +25,28 @@ Both previews use the 64³ periodic single-phase solver with 512 pressure
 iterations. See [all three demos, full-resolution stills, and reproduction
 commands](docs/captures.md) and [the equations and limitations](docs/cfd_showcase.md).
 
-## Prerequisites
-
-- CMake 3.24+
-- A C++20 compiler
-- Python 3 (for shader embedding during the build)
-- Vulkan headers, loader, and a working Vulkan driver
-- SPIR-V-enabled DXC (tested with v1.9.2607 on Linux)
-- Git (SDL3 are fetched during the first configure)
-
-On Ubuntu/Debian, the Vulkan development dependency is typically `libvulkan-dev`. SDL3 do not need to be installed system-wide.
-
 ## Build and run
 
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build -j
-./build/pomelo
+Use Windows 11 with an updated Direct3D 12 graphics driver. Install the Visual
+Studio C++ desktop tools (MSVC, NMAKE, and a Windows SDK) and DXC. Put
+`dxc.exe` on PATH. From an x64 Native Tools Command Prompt for Visual Studio,
+run these commands in the repository root:
+
+```bat
+nmake
+build\debug\pomelo.exe
+nmake release
+build\release\pomelo.exe
+nmake clean
 ```
 
-The first configure needs internet access to fetch the pinned SDL3 dependency.
-CMake uses DXC to compile HLSL from `shaders/` to SPIR-V, then runs
-`deployment/embed_spirv.py` to generate C++ source files under `build/generated/Debug/`.
-Shader source or script changes regenerate those files automatically, which are compiled into `graphics`. The
-executable includes the compiled shaders and can run from any working directory.
+The GPU must support Shader Model 6.0 and typed UAV loads for
+`R32_FLOAT` and `R32G32B32A32_FLOAT` volume textures. NMAKE compiles the shaders
+to DXIL and embeds them in the executable. DXC is required only at build
+time. Dear ImGui and its Win32 and D3D12 backends are vendored.
 
-CMake discovers native `pomelo-dxc` or `dxc` on PATH or in the Vulkan SDK.
-Override it with `-DPOMELO_DXC_EXECUTABLE=/absolute/path/to/dxc` (or `dxc.exe`
-on Windows). The Linux installation uses `~/.local/bin/pomelo-dxc`. DXC is needed
-only at build time. Generated files use separate directories per configuration.
-
-The embedding script can also be run independently:
-
-```sh
-python3 deployment/embed_spirv.py build/generated/Debug/cube_vert.spv /tmp/cube_vert.cpp --symbol cube_vert_spirv --header graphics/shaders.hpp
-```
-
-A Makefile wrapper is also provided for convenience (`make run`).
+To check the D3D12 debug layer, install the Windows **Graphics Tools** optional
+feature and use the debug build.
 
 Left-click and drag in the viewport to orbit around the volume. The camera stays
 where you leave it; there is no automatic rotation or panning. All six faces of the
@@ -68,8 +57,8 @@ the smoke. The grid shares the volume draw and the frame command buffer.
 
 Supply a JSON deck as the optional first argument:
 
-```sh
-./build/pomelo inputs/twin_plumes.json
+```bat
+build\debug\pomelo.exe inputs\twin_plumes.json
 ```
 
 ```json
@@ -108,10 +97,10 @@ for optional flow, camera, and thermal settings.
 
 The same executable accepts three additional decks:
 
-```sh
-./build/pomelo inputs/taylor_green.json
-./build/pomelo inputs/double_shear_layer.json
-./build/pomelo inputs/vortex_ring.json
+```bat
+build\debug\pomelo.exe inputs\taylor_green.json
+build\debug\pomelo.exe inputs\double_shear_layer.json
+build\debug\pomelo.exe inputs\vortex_ring.json
 ```
 
 - **Taylor–Green:** a three-dimensional periodic vortex field folding two dye sheets
@@ -137,18 +126,17 @@ advection scheme permits. Legacy decks retain their original defaults.
 
 ## Python API
 
-Configure and launch the same native simulator directly from Python:
+From the same Visual Studio tools prompt, use 64-bit release CPython 3.10 or
+newer to build and launch the same native simulator from Python:
 
-```sh
+```bat
 python -m pip install ./python
 python python/examples/twin_plumes.py
 ```
 
 The API exports `Settings`, `default_settings()`, and blocking `run(settings)`.
-Invalid settings raise exceptions before graphics startup. Python bindings,
-packaging, tests, and examples live under `python/`; the standalone C++ build
-does not enable the optional `POMELO_BUILD_PYTHON` target by default. See the
-[Python README](python/README.md) for the API contract and test commands.
+Invalid settings raise exceptions before graphics startup. See the
+[Python README](python/README.md) for the API contract and tests.
 
 See [captured output and reproduction commands](docs/captures.md) for the
 showcase images, source revision, and verification limits.
@@ -166,40 +154,19 @@ Initial conditions are defined in `src/graphics/initial_conditions.*`, and defau
 and buoyancy parameters in `src/graphics/smoke.*`. Source locations supplied by
 the application override the default emitter center.
 
-Run the numerical and GPU integration tests with:
-
-```sh
-ctest --test-dir build --output-on-failure
-```
-
-The advection test uses a graphics/compute Vulkan device (a software Vulkan driver
-also works) and automatically enables synchronization validation when the Khronos
-validation layer is available. It checks uniform preservation, periodic transport,
-CPU/GPU agreement, velocity self-advection, renderer image selection, and two frames in
-flight with offscreen target resizing. GPU readback is restricted to tests and the optional offscreen capture tool.
+Run the input-deck and grid unit tests with `nmake test`, or the D3D12 solver
+test with `nmake test-gpu`. For GPU capture, use `nmake capture`. See
+[the Windows validation checklist and numerical comparison procedure](docs/d3d12_validation.md).
 
 ## Source layout
 
-Project code builds as two libraries:
+- `src/application/`: application loop, Win32 window and events, settings,
+  and input-deck parsing.
+- `src/graphics/`: D3D12 device, presentation, simulation and volume rendering;
+  also holds grid utilities and field initialization.
+- `shaders/`: HLSL simulation operators and volume renderer.
+- `vendor/imgui/`: Dear ImGui and its Win32 and D3D12 backends.
 
-- `application`: application loop, frame sequencing, and SDL window/event ownership.
-- `graphics`: Vulkan setup, resource allocation, swapchain presentation, simulation
-  and rendering command recording.
-
-Within `src/graphics`, `fields.*` owns simulation images and their current versions,
-`advection.*` records operations against borrowed fields, `volume_view.*`
-binds each volume view to one scalar field at creation, sharing pipeline state
-between views. Frame composition selects the view for the latest output; the
-recorder takes only that view, a target, and a camera. `render_target.*` owns offscreen output
-attachments. `field_view.hpp` describes borrowed image versions and their domain.
-`image.*` provides shared image helpers, and `vulkan_backend.*`
-owns the Vulkan object graph and submission. `initial_conditions.*` and
-`uniform_grid.*` hold field initialization and grid data utilities. These are
-focused source files within one library, not separate build targets.
-
-SDL3 is fetched as a third-party dependency. `shaders/` contains HLSL
-sources and shared sampling helpers; `deployment/` contains build helpers.
-
-The R32 float divergence image is recomputed with periodic backward differences
+The R32 float divergence volume is recomputed with periodic backward differences
 before the pressure solve and after projection as a diagnostic of the final velocity.
 Projection uses the matching forward pressure gradient.

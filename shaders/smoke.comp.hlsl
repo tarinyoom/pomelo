@@ -12,10 +12,10 @@ struct Parameters {
     float buoyancy;
     uint phases;
 };
-[[vk::push_constant]] ConstantBuffer<Parameters> parameters;
-[[vk::binding(0, 0)]] RWTexture3D<float> density;
-[[vk::binding(1, 0)]] RWTexture3D<float4> velocity;
-[[vk::binding(2, 0)]] RWTexture3D<float> temperature;
+ConstantBuffer<Parameters> parameters : register(b0);
+RWTexture3D<float> density : register(u0);
+RWTexture3D<float4> velocity : register(u1);
+RWTexture3D<float> temperature : register(u2);
 
 [numthreads(4, 4, 4)]
 void main(uint3 i : SV_DispatchThreadID) {

@@ -1,33 +1,34 @@
-"""Stage a repository-shaped sdist; keep the checkout's packaging under python/."""
+"""Keep local installation under python/ and include native sources in sdists."""
 from pathlib import Path
 import os
 import shutil
 import tempfile
 
-from scikit_build_core.build import (
-    build_wheel, build_editable, get_requires_for_build_wheel,
-    get_requires_for_build_editable, get_requires_for_build_sdist,
-    prepare_metadata_for_build_wheel, prepare_metadata_for_build_editable,
+from setuptools.build_meta import (
+    build_editable, build_wheel, get_requires_for_build_editable,
+    get_requires_for_build_sdist, get_requires_for_build_wheel,
+    prepare_metadata_for_build_editable, prepare_metadata_for_build_wheel,
 )
-from scikit_build_core.build import build_sdist as _build_sdist
+from setuptools.build_meta import build_sdist as _build_sdist
 
 
 def build_sdist(sdist_directory, config_settings=None):
+    package = Path(__file__).resolve().parent
+    if (package / "Makefile").is_file():
+        return _build_sdist(sdist_directory, config_settings)
+
     destination = str(Path(sdist_directory).resolve())
-    root = Path(__file__).resolve().parent.parent
     with tempfile.TemporaryDirectory() as temporary:
         staged = Path(temporary)
-        for directory in ('src', 'shaders', 'deployment', 'tests', 'inputs', 'python'):
-            shutil.copytree(root / directory, staged / directory,
-                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc', 'build', 'dist'))
-        shutil.copy2(root / 'CMakeLists.txt', staged / 'CMakeLists.txt')
-        config = (root / 'python/pyproject.toml').read_text()
-        config = config.replace('build-backend = "build_backend"\nbackend-path = ["."]',
-                                'build-backend = "scikit_build_core.build"')
-        config = config.replace('readme = "README.md"', 'readme = "python/README.md"')
-        config = config.replace('cmake.source-dir = ".."', 'cmake.source-dir = "."')
-        config = config.replace('wheel.packages = ["pomelo"]', 'wheel.packages = ["python/pomelo"]')
-        (staged / 'pyproject.toml').write_text(config)
+        for name in ("pyproject.toml", "build_backend.py", "setup.py", "MANIFEST.in", "README.md"):
+            shutil.copy2(package / name, staged / name)
+        for name in ("bindings", "pomelo"):
+            shutil.copytree(package / name, staged / name,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        for name in ("src", "shaders", "vendor"):
+            shutil.copytree(package.parent / name, staged / name)
+        shutil.copy2(package.parent / "Makefile", staged / "Makefile")
+
         previous = Path.cwd()
         try:
             os.chdir(staged)

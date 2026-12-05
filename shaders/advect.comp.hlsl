@@ -3,14 +3,14 @@ struct Step {
     uint3 dimensions;
     float dt_over_spacing;
 };
-[[vk::push_constant]] ConstantBuffer<Step> step;
-[[vk::binding(0, 0)]] Texture3D<float> density;
-[[vk::binding(1, 0)]] Texture3D<float4> velocity;
-[[vk::binding(2, 0)]] RWTexture3D<float> density_destination;
-[[vk::binding(3, 0)]] RWTexture3D<float4> velocity_destination;
+ConstantBuffer<Step> step : register(b0);
+Texture3D<float> density : register(t0);
+Texture3D<float4> velocity : register(t1);
+RWTexture3D<float> density_destination : register(u0);
+RWTexture3D<float4> velocity_destination : register(u1);
 
-[[vk::binding(4, 0)]] Texture3D<float> temperature;
-[[vk::binding(5, 0)]] RWTexture3D<float> temperature_destination;
+Texture3D<float> temperature : register(t2);
+RWTexture3D<float> temperature_destination : register(u2);
 
 [numthreads(4, 4, 4)]
 void main(uint3 i : SV_DispatchThreadID) {

@@ -2,8 +2,11 @@
 #include "application/window.hpp"
 #include "application/input_deck.hpp"
 #include "graphics/smoke.hpp"
-#include "graphics/vulkan_backend.hpp"
+#include "graphics/d3d12_backend.hpp"
 #include "graphics/initial_conditions.hpp"
+
+#include "imgui.h"
+#include "backends/imgui_impl_win32.h"
 
 #include <algorithm>
 #include <atomic>
@@ -27,7 +30,7 @@ void application::run(const Settings& settings, void (*poll_hook)()) {
         const auto initial = make_initial_conditions(deck, domain);
         const auto smoke_parameters = make_smoke_parameters(deck, domain);
         Window window;
-        graphics::VulkanBackend graphics(window.native_window(), initial, smoke_parameters, deck.sources, deck.pressure_iterations);
+        graphics::D3D12Backend graphics(window.native_window(), initial, smoke_parameters, deck.sources, deck.pressure_iterations);
         graphics::OrbitCamera camera{deck.camera_yaw, deck.camera_pitch, deck.camera_zoom};
         float orbit_dx{}, orbit_dy{};
         while (true) {
@@ -43,8 +46,12 @@ void application::run(const Settings& settings, void (*poll_hook)()) {
             }
             const auto frame = graphics.begin_frame();
             if (!frame.valid) continue;
+            graphics.begin_gui_frame();
+            ImGui_ImplWin32_NewFrame();
+            ImGui::NewFrame();
             const auto output = graphics.step_simulation(frame);
             graphics.render_volume(frame, output.density, camera, deck.domain_box_opacity);
+            ImGui::Render();
             graphics.end_frame(frame);
         }
         graphics.wait_idle();

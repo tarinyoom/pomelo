@@ -1,0 +1,97 @@
+--- a/tests/demo_gpu_test.cpp
++++ b/tests/demo_gpu_test.cpp
+@@ -1,5 +1,11 @@
+ #include "vulkan_test_helpers.hpp"
+ #include "application/settings.hpp"
++#include "application/input_deck.hpp"
++#include <bit>
++#include <charconv>
++#include <fstream>
++#include <limits>
++#include <string_view>
+ #include "graphics/pressure.hpp"
+ #include "graphics/projection.hpp"
+ #include "graphics/smoke.hpp"
+@@ -51,6 +57,56 @@
+     }
+ };
+
++void dump_reference(Context& c, std::string_view deck, unsigned steps, const std::string& prefix) {
++    static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
++    static_assert(std::endian::native == std::endian::little);
++    const auto settings = application::load_input_deck(deck);
++    const auto domain = simulation::smoke_domain();
++    const auto initial = application::make_initial_conditions(settings, domain);
++    const auto parameters = application::make_smoke_parameters(settings, domain);
++    const simulation::PressureSettings pressure_settings{.iterations = settings.pressure_iterations};
++    const VkExtent3D extent{domain.dimensions[0], domain.dimensions[1], domain.dimensions[2]};
++    Simulation sim(c);
++    sim.initialize(initial);
++    // Same operations and deck as tools/capture.cpp, without rendering.
++    auto pressure = simulation::pressure_view(sim.fields, 0, 0);
++    for (unsigned i = 0; i < steps; ++i) {
++        auto& slot = c.slots[i % 2];
++        begin(c, slot);
++        const auto step = simulation::prepare_advection(sim.fields);
++        simulation::record_advection(sim.advection, slot.command, step);
++        simulation::record_smoke(sim.smoke, slot.command, step, parameters, settings.sources);
++        simulation::record_divergence(sim.divergence, slot.command, step.velocity_output);
++        pressure = simulation::record_pressure(sim.pressure, slot.command, step.dt,
++            step.output.version, i % 2, pressure_settings);
++        simulation::record_projection(sim.projection, slot.command, step.velocity_output, pressure, step.dt);
++        simulation::record_divergence(sim.divergence, slot.command, step.velocity_output);
++        submit(c, slot);
++        simulation::commit_step(sim.fields, step);
++    }
++    check(vkDeviceWaitIdle(c.device));
++    const auto write = [&](const char* name, const graphics::FieldView& field, size_t components) {
++        const auto values = read_image(c, field.image, extent, components, field.layout);
++        std::ofstream out(prefix + "." + name + ".f32", std::ios::binary);
++        out.exceptions(std::ios::failbit | std::ios::badbit);
++        out.write(reinterpret_cast<const char*>(values.data()), values.size() * sizeof(float));
++        out.close();
++    };
++    write("density", simulation::current_density(sim.fields), 1);
++    write("temperature", simulation::current_temperature(sim.fields), 1);
++    write("velocity", simulation::current_velocity(sim.fields), 4);
++    write("pressure", pressure, 1);
++    write("divergence", simulation::divergence_view(sim.fields, steps), 1);
++    if (steps) {
++        const auto diagnostic = simulation::read_pressure_diagnostics(sim.pressure, c.device, (steps - 1) % 2);
++        require(diagnostic.finite, "Reference pressure diagnostics are nonfinite");
++        std::printf("Frame %u/%u, t=%.6f s, pressure residual=%.7g, RHS RMS=%.7g\n",
++            steps, steps, steps * double(simulation::timestep), diagnostic.residual_rms, diagnostic.rhs_rms);
++    }
++    std::printf("Dumped %u steps on %ux%ux%u with %u pressure iterations\n",
++        steps, extent.width, extent.height, extent.depth, settings.pressure_iterations);
++}
++
+ void evolve_preset(Context& c, const char* preset) {
+     constexpr graphics::FieldDomain domain{{24, 24, 24}, {-1, -1, -1}, 2.0f / 24};
+     constexpr unsigned steps = 12;
+@@ -153,13 +209,22 @@
+ }
+ }
+
+-int main() {
++int main(int argc, char** argv) {
+     std::setvbuf(stdout, nullptr, _IONBF, 0);
+     Context c;
+     try {
+         if (!create(c)) { destroy(c); return 77; }
+-        for (const char* preset : {"taylor_green", "double_shear_layer", "vortex_ring"}) evolve_preset(c, preset);
+-        disabled_thermal_with_existing_heat(c);
++        if (argc == 4) {
++            const std::string_view text = argv[2];
++            unsigned steps{};
++            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), steps);
++            require(error == std::errc{} && end == text.data() + text.size() && steps <= 1000000, "Invalid step count");
++            dump_reference(c, argv[1], steps, argv[3]);
++        } else {
++            require(argc == 1, "Usage: demo_gpu_test [input.json steps output-prefix]");
++            for (const char* preset : {"taylor_green", "double_shear_layer", "vortex_ring"}) evolve_preset(c, preset);
++            disabled_thermal_with_existing_heat(c);
++        }
+         destroy(c);
+         require(c.errors == 0, "Vulkan validation errors");
+         return 0;

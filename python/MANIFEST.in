@@ -1,0 +1,6 @@
+include build_backend.py Makefile
+graft bindings
+graft src
+graft shaders
+graft vendor
+global-exclude *.pyc

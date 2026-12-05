@@ -2,9 +2,9 @@ struct Parameters {
     uint3 dimensions;
     float dt_over_spacing;
 };
-[[vk::push_constant]] ConstantBuffer<Parameters> parameters;
-[[vk::binding(0, 0)]] Texture3D<float> pressure;
-[[vk::binding(1, 0)]] RWTexture3D<float4> velocity;
+ConstantBuffer<Parameters> parameters : register(b0);
+Texture3D<float> pressure : register(t0);
+RWTexture3D<float4> velocity : register(u0);
 
 [numthreads(4, 4, 4)]
 void main(uint3 i : SV_DispatchThreadID) {

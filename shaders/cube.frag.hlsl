@@ -8,8 +8,8 @@ struct Transform {
     float4 forward;
     float4 origin_spacing;
 };
-[[vk::push_constant]] ConstantBuffer<Transform> transform;
-[[vk::binding(0, 0)]] Texture3D<float> grid_values;
+ConstantBuffer<Transform> transform : register(b0);
+Texture3D<float> grid_values : register(t0);
 
 // RGB emission color and extinction per grid-spacing unit.
 float4 transfer(float value) {

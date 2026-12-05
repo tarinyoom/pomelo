@@ -1,6 +1,6 @@
 # Input deck format
 
-Run `./build/pomelo path/to/deck.json`. The deck is loaded and validated before
+Run `build\debug\pomelo.exe path\to\deck.json`. The deck is loaded and validated before
 creating a window or allocating GPU resources. With no filename, the original
 single-emitter smoke configuration is used.
 

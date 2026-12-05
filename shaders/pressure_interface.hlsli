@@ -6,13 +6,13 @@ struct Parameters {
     uint groups;
     uint mode;
 };
-[[vk::push_constant]] ConstantBuffer<Parameters> parameters;
-[[vk::binding(0, 0)]] Texture3D<float> divergence;
-[[vk::binding(1, 0)]] Texture3D<float> previous;
-[[vk::binding(2, 0)]] RWTexture3D<float> next;
-[[vk::binding(3, 0)]] RWStructuredBuffer<float4> partials;
+ConstantBuffer<Parameters> parameters : register(b0);
+Texture3D<float> divergence : register(t0);
+Texture3D<float> previous : register(t1);
+RWTexture3D<float> next : register(u0);
+RWStructuredBuffer<float4> partials : register(u1);
 // [0]: mean divergence, RMS RHS, mean pressure, RMS residual; [1].x: invalid count.
-[[vk::binding(4, 0)]] RWStructuredBuffer<float4> statistics;
+RWStructuredBuffer<float4> statistics : register(u2);
 float neighbor_sum(uint3 p) {
     uint3 lo = (p + parameters.dimensions - 1) % parameters.dimensions;
     uint3 hi = (p + 1) % parameters.dimensions;

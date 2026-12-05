@@ -1,34 +1,26 @@
 #pragma once
+
 #include "graphics/camera.hpp"
 #include "graphics/field_view.hpp"
-#include "graphics/render_target.hpp"
+#include "graphics/gpu.hpp"
+
+#include <span>
 
 namespace graphics {
+inline constexpr DXGI_FORMAT volume_format = DXGI_FORMAT_R8G8B8A8_UNORM;
+
+// The fields are stable for the life of the solver. Their SRVs are populated
+// once so multiple in-flight command lists never see a rewritten descriptor.
 struct VolumePipeline {
-    VkDescriptorSetLayout field_layout{};
-    VkRenderPass render_pass{};
-    VkPipelineLayout layout{};
-    VkPipeline pipeline{};
-    VkFormat color_format{};
-    VkFormat depth_format{};
+    gpu::ComPtr<ID3D12RootSignature> root;
+    gpu::ComPtr<ID3D12PipelineState> pipeline;
+    gpu::ComPtr<ID3D12DescriptorHeap> heap;
+    std::vector<gpu::Image*> fields;
+    UINT descriptor_stride{};
 };
 
-// One immutable image binding. The shared pipeline and field image must outlive
-// this view and all commands recorded from it. Keep the pipeline at a stable address.
-struct VolumeView {
-    const VolumePipeline* pipeline{};
-    FieldView field;
-    bool signed_values{};
-    float signed_scale{1}; // Magnitude mapped to full signed color/opacity.
-    VkDescriptorPool pool{};
-    VkDescriptorSet set{};
-};
-
-void create_volume_pipeline(VolumePipeline&, VkPhysicalDevice, VkDevice);
-void destroy_volume_pipeline(VolumePipeline&, VkDevice);
-void create_volume_view(VolumeView&, VkDevice, const VolumePipeline&, const FieldView&, bool signed_values = false, float signed_scale = 1);
-void destroy_volume_view(VolumeView&, VkDevice);
-// Caller waits for GPU completion before destroying resources. The optional grid
-// is composited on all six domain faces in the same volume draw.
-void record_volume_view(const VolumeView&, const RenderTarget&, VkCommandBuffer, const OrbitCamera&, float domain_box_opacity = 0);
-} // namespace graphics
+void create_volume_pipeline(VolumePipeline&, gpu::Device&, std::span<gpu::Image* const>);
+void record_volume_view(const VolumePipeline&, gpu::Device&, const FieldView&,
+                        D3D12_CPU_DESCRIPTOR_HANDLE rtv, uint32_t width, uint32_t height,
+                        const OrbitCamera&, float domain_box_opacity = 0, float signed_scale = 0);
+}

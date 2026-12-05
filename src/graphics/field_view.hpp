@@ -1,7 +1,9 @@
 #pragma once
-#include "graphics/image.hpp"
+
 #include <array>
 #include <cstdint>
+
+namespace gpu { struct Image; }
 
 namespace graphics {
 struct FieldDomain {
@@ -9,19 +11,11 @@ struct FieldDomain {
     std::array<float, 3> origin{};
     float spacing{};
 };
-// Borrowed image/version description. The owner must outlive all GPU consumers.
+
+// Borrowed simulation texture. Its owner outlives GPU submission.
 struct FieldView {
-    gpu::Image image;
-    VkFormat format{};
-    VkImageLayout layout{};
+    gpu::Image* image{};
     FieldDomain domain;
     uint64_t version{};
 };
-// Versions can change while a descriptor continues to reference the same image.
-inline bool same_field_binding(const FieldView& a, const FieldView& b) {
-    return a.image.image == b.image.image && a.image.view == b.image.view &&
-        a.format == b.format && a.layout == b.layout &&
-        a.domain.dimensions == b.domain.dimensions && a.domain.origin == b.domain.origin &&
-        a.domain.spacing == b.domain.spacing;
-}
 }
