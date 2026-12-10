@@ -1,8 +1,8 @@
 # Pomelo
 
 A C++20 smoke and single-phase flow visualizer for Windows 11, built with
-Direct3D 12 and Dear ImGui. HLSL compute shaders evolve a density/tracer field,
-temperature, and velocity. A full-window ray marcher renders the scalar field.
+Direct3D 12. HLSL compute shaders evolve a density/tracer field, temperature,
+and velocity. A single volume view fills the Win32 client area with no UI overlay.
 
 ## Flow previews
 
@@ -43,7 +43,7 @@ nmake clean
 The GPU must support Shader Model 6.0 and typed UAV loads for
 `R32_FLOAT` and `R32G32B32A32_FLOAT` volume textures. NMAKE compiles the shaders
 to DXIL and embeds them in the executable. DXC is required only at build
-time. Dear ImGui and its Win32 and D3D12 backends are vendored.
+time.
 
 To check the D3D12 debug layer, install the Windows **Graphics Tools** optional
 feature and use the debug build.
@@ -165,7 +165,6 @@ test with `nmake test-gpu`. For GPU capture, use `nmake capture`. See
 - `src/graphics/`: D3D12 device, presentation, simulation and volume rendering;
   also holds grid utilities and field initialization.
 - `shaders/`: HLSL simulation operators and volume renderer.
-- `vendor/imgui/`: Dear ImGui and its Win32 and D3D12 backends.
 
 The R32 float divergence volume is recomputed with periodic backward differences
 before the pressure solve and after projection as a diagnostic of the final velocity.

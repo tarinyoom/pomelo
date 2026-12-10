@@ -4,7 +4,7 @@
 
 namespace application {
 
-// Owns the window and the Dear ImGui context. The renderer must be destroyed first.
+// Owns the Win32 window, which must outlive the renderer and its swapchain.
 class Window {
 public:
     Window();
@@ -25,8 +25,6 @@ private:
     HINSTANCE instance_{};
     DPI_AWARENESS_CONTEXT previous_dpi_{};
     bool registered_{};
-    bool gui_context_{};
-    bool gui_platform_{};
     bool closed_{};
     bool orbiting_{};
     POINT last_mouse_{};

@@ -25,7 +25,7 @@ def build_sdist(sdist_directory, config_settings=None):
         for name in ("bindings", "pomelo"):
             shutil.copytree(package / name, staged / name,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        for name in ("src", "shaders", "vendor"):
+        for name in ("src", "shaders"):
             shutil.copytree(package.parent / name, staged / name)
         shutil.copy2(package.parent / "Makefile", staged / "Makefile")
 
