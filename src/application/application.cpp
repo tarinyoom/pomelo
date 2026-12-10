@@ -5,9 +5,6 @@
 #include "graphics/d3d12_backend.hpp"
 #include "graphics/initial_conditions.hpp"
 
-#include "imgui.h"
-#include "backends/imgui_impl_win32.h"
-
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -46,12 +43,8 @@ void application::run(const Settings& settings, void (*poll_hook)()) {
             }
             const auto frame = graphics.begin_frame();
             if (!frame.valid) continue;
-            graphics.begin_gui_frame();
-            ImGui_ImplWin32_NewFrame();
-            ImGui::NewFrame();
             const auto output = graphics.step_simulation(frame);
             graphics.render_volume(frame, output.density, camera, deck.domain_box_opacity);
-            ImGui::Render();
             graphics.end_frame(frame);
         }
         graphics.wait_idle();

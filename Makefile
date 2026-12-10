@@ -9,14 +9,13 @@ DXC = dxc
 OUT = build\$(CFG)
 APP = src\application
 GFX = src\graphics
-GUI = vendor\imgui
 SHADERS = shaders
 GENERATED = $(OUT)\shaders
 
 FLAGS = /nologo /std:c++20 /EHsc /W4 /permissive- /Zc:__cplusplus /utf-8 \
     /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /D_WIN32_WINNT=0x0A00 \
-    /Isrc /I$(GUI) /I$(GUI)\backends /I$(GENERATED)
-LIBS = d3d12.lib dxgi.lib d3dcompiler.lib user32.lib gdi32.lib imm32.lib dwmapi.lib
+    /Isrc /I$(GENERATED)
+LIBS = d3d12.lib dxgi.lib d3dcompiler.lib user32.lib
 
 !IF "$(CFG)" == "release"
 CXXFLAGS = $(FLAGS) /O2 /MD /DNDEBUG
@@ -33,9 +32,7 @@ DXCFLAGS = -HV 2021 -Od
 APP_OBJS = $(OUT)\application.obj $(OUT)\window.obj $(OUT)\settings.obj $(OUT)\input_deck.obj
 GFX_OBJS = $(OUT)\d3d12_backend.obj $(OUT)\gpu.obj $(OUT)\solver.obj $(OUT)\volume_view.obj \
     $(OUT)\initial_conditions.obj $(OUT)\uniform_grid.obj
-GUI_OBJS = $(OUT)\imgui.obj $(OUT)\imgui_draw.obj $(OUT)\imgui_tables.obj \
-    $(OUT)\imgui_widgets.obj $(OUT)\imgui_impl_win32.obj $(OUT)\imgui_impl_dx12.obj
-OBJS = $(APP_OBJS) $(GFX_OBJS) $(GUI_OBJS)
+OBJS = $(APP_OBJS) $(GFX_OBJS)
 DXIL_HEADERS = $(GENERATED)\advect_cs.hpp $(GENERATED)\divergence_cs.hpp \
     $(GENERATED)\smoke_cs.hpp $(GENERATED)\pressure_cs.hpp $(GENERATED)\pressure_reduce_cs.hpp \
     $(GENERATED)\pressure_statistics_cs.hpp $(GENERATED)\pressure_normalize_cs.hpp \
@@ -79,12 +76,6 @@ $(OUT)\uniform_grid_test.exe: $(OUT)\uniform_grid_test.obj $(OUT)\uniform_grid.o
 {src\graphics}.cpp{$(OUT)}.obj:
 	cl $(CXXFLAGS) /c $< /Fo$@
 
-{vendor\imgui}.cpp{$(OUT)}.obj:
-	cl $(CXXFLAGS) /c $< /Fo$@
-
-{vendor\imgui\backends}.cpp{$(OUT)}.obj:
-	cl $(CXXFLAGS) /c $< /Fo$@
-
 {tests}.cpp{$(OUT)}.obj:
 	cl $(CXXFLAGS) /c $< /Fo$@
 
@@ -93,7 +84,6 @@ $(OUT)\uniform_grid_test.exe: $(OUT)\uniform_grid_test.obj $(OUT)\uniform_grid.o
 
 $(APP_OBJS) $(GFX_OBJS) $(OUT)\main.obj $(OUT)\capture.obj $(OUT)\input_deck_test.obj $(OUT)\uniform_grid_test.obj $(OUT)\d3d12_solver_test.obj: Makefile $(OUT)\.dirs $(APP)\*.hpp $(GFX)\*.hpp
 $(OUT)\d3d12_backend.obj $(OUT)\solver.obj $(OUT)\volume_view.obj $(OUT)\gpu.obj: $(DXIL_HEADERS)
-$(GUI_OBJS) $(OUT)\window.obj $(OUT)\application.obj $(OUT)\d3d12_backend.obj: Makefile $(OUT)\.dirs $(GUI)\*.h $(GUI)\backends\*.h
 
 $(OUT)\.dirs:
 	@if not exist "$(GENERATED)" mkdir "$(GENERATED)"

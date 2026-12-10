@@ -39,7 +39,6 @@ public:
     [[nodiscard]] SimulationOutput step_simulation(Frame frame);
     void render_volume(Frame frame, const FieldView& field, const OrbitCamera& camera, float domain_box_opacity);
     void end_frame(Frame frame);
-    void begin_gui_frame();
     void wait_idle();
 
 private:

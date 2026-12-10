@@ -2,61 +2,11 @@
 #include "graphics/solver.hpp"
 #include "graphics/volume_view.hpp"
 
-#include "imgui.h"
-#include "backends/imgui_impl_dx12.h"
-
-#include <cstdio>
 #include <stdexcept>
 #include <string>
 
 namespace {
 constexpr UINT back_buffer_count = 2;
-struct GuiRenderer {
-    gpu::ComPtr<ID3D12DescriptorHeap> heap;
-    std::array<bool, 16> used{};
-    UINT stride{};
-    bool initialized{};
-
-    void create(gpu::Device& gpu) {
-        if (!ImGui::GetCurrentContext()) return;
-        const D3D12_DESCRIPTOR_HEAP_DESC desc{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-            static_cast<UINT>(used.size()), D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE};
-        gpu::check(gpu.device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&heap)), "Create ImGui descriptor heap");
-        stride = gpu.device->GetDescriptorHandleIncrementSize(desc.Type);
-        ImGui_ImplDX12_InitInfo info;
-        info.Device = gpu.device.Get();
-        info.CommandQueue = gpu.queue.Get();
-        info.NumFramesInFlight = gpu::frame_slots;
-        info.RTVFormat = graphics::volume_format;
-        info.UserData = this;
-        info.SrvDescriptorHeap = heap.Get();
-        info.SrvDescriptorAllocFn = [](ImGui_ImplDX12_InitInfo* info,
-                D3D12_CPU_DESCRIPTOR_HANDLE* cpu, D3D12_GPU_DESCRIPTOR_HANDLE* gpu) {
-            auto& self = *static_cast<GuiRenderer*>(info->UserData);
-            for (size_t i = 0; i < self.used.size(); ++i) {
-                if (self.used[i]) continue;
-                self.used[i] = true;
-                *cpu = self.heap->GetCPUDescriptorHandleForHeapStart();
-                *gpu = self.heap->GetGPUDescriptorHandleForHeapStart();
-                cpu->ptr += i * self.stride;
-                gpu->ptr += i * self.stride;
-                return;
-            }
-            throw std::runtime_error("ImGui descriptor heap exhausted");
-        };
-        info.SrvDescriptorFreeFn = [](ImGui_ImplDX12_InitInfo* info,
-                D3D12_CPU_DESCRIPTOR_HANDLE cpu, D3D12_GPU_DESCRIPTOR_HANDLE) {
-            auto& self = *static_cast<GuiRenderer*>(info->UserData);
-            const auto base = self.heap->GetCPUDescriptorHandleForHeapStart();
-            self.used[(cpu.ptr - base.ptr) / self.stride] = false;
-        };
-        if (!ImGui_ImplDX12_Init(&info)) throw std::runtime_error("Initialize Dear ImGui D3D12 backend");
-        initialized = true;
-    }
-    ~GuiRenderer() {
-        if (initialized) ImGui_ImplDX12_Shutdown();
-    }
-};
 }
 
 struct graphics::D3D12Backend::Impl {
@@ -69,7 +19,6 @@ struct graphics::D3D12Backend::Impl {
     UINT width{}, height{}, slot{};
     simulation::Solver solver;
     VolumePipeline pipeline;
-    GuiRenderer gui;
     std::array<bool, gpu::frame_slots> pressure_submitted{};
     std::string pressure_status{"Ready"};
     bool step_recorded{};
@@ -77,7 +26,7 @@ struct graphics::D3D12Backend::Impl {
 
     explicit Impl(HWND hwnd) : window(hwnd) {}
     ~Impl() {
-        // All resources and both ImGui backends still exist during this wait.
+        // Wait before the GPU resources are destroyed.
         try { gpu.wait_idle(); } catch (...) {}
     }
     D3D12_CPU_DESCRIPTOR_HANDLE rtv(UINT image) const {
@@ -132,7 +81,6 @@ graphics::D3D12Backend::D3D12Backend(void* native_window, const simulation::Init
     i.gpu.submit();
     i.gpu.wait_idle();
     i.gpu.check_debug_messages();
-    i.gui.create(i.gpu);
 }
 
 graphics::D3D12Backend::~D3D12Backend() = default;
@@ -171,10 +119,6 @@ graphics::Frame graphics::D3D12Backend::begin_frame() {
     return {i.gpu.list.Get(), image, i.slot, true};
 }
 
-void graphics::D3D12Backend::begin_gui_frame() {
-    if (impl_->gui.initialized) ImGui_ImplDX12_NewFrame();
-}
-
 graphics::SimulationOutput graphics::D3D12Backend::step_simulation(Frame frame) {
     auto& i = *impl_;
     if (i.step_recorded) throw std::logic_error("Simulation already recorded for this frame");
@@ -195,11 +139,6 @@ void graphics::D3D12Backend::render_volume(Frame frame, const FieldView& field,
 
 void graphics::D3D12Backend::end_frame(Frame frame) {
     auto& i = *impl_;
-    if (i.gui.initialized) {
-        ID3D12DescriptorHeap* heaps[] = {i.gui.heap.Get()};
-        i.gpu.list->SetDescriptorHeaps(1, heaps);
-        ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), i.gpu.list.Get());
-    }
     gpu::transition(i.gpu, i.back_buffers[frame.image_index], D3D12_RESOURCE_STATE_PRESENT);
     i.gpu.submit();
     const auto result = i.swapchain->Present(1, 0);

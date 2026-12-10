@@ -2,14 +2,9 @@
 
 #include <windowsx.h>
 
-#include "imgui.h"
-#include "backends/imgui_impl_win32.h"
-
 #include <stdexcept>
 #include <string>
 #include <utility>
-
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
 namespace {
 constexpr wchar_t window_class[] = L"PomeloMainWindow";
@@ -41,15 +36,8 @@ application::Window::Window() {
             nullptr, nullptr, instance_, this);
         if (!window_) throw last_error("CreateWindowExW");
 
-        IMGUI_CHECKVERSION();
-        ImGui::CreateContext();
-        gui_context_ = true;
-        ImGui::GetIO().IniFilename = nullptr;
-        gui_platform_ = ImGui_ImplWin32_Init(window_);
-        if (!gui_platform_) throw std::runtime_error("Cannot initialize Dear ImGui Win32 backend");
         ShowWindow(window_, SW_SHOW);
     } catch (...) {
-        if (gui_context_) ImGui::DestroyContext();
         if (window_) DestroyWindow(window_);
         if (registered_) UnregisterClassW(window_class, instance_);
         if (previous_dpi_) SetThreadDpiAwarenessContext(previous_dpi_);
@@ -58,11 +46,6 @@ application::Window::Window() {
 }
 
 application::Window::~Window() {
-    if (gui_platform_) {
-        ImGui_ImplWin32_Shutdown();
-        gui_platform_ = false;
-    }
-    if (gui_context_) ImGui::DestroyContext();
     if (window_) DestroyWindow(window_);
     if (registered_) UnregisterClassW(window_class, instance_);
     if (previous_dpi_) SetThreadDpiAwarenessContext(previous_dpi_);
@@ -79,14 +62,14 @@ LRESULT CALLBACK application::Window::procedure(HWND window, UINT message, WPARA
 }
 
 LRESULT application::Window::handle_message(HWND window, UINT message, WPARAM w, LPARAM l) {
-    const LRESULT gui_handled = gui_platform_ ? ImGui_ImplWin32_WndProcHandler(window, message, w, l) : 0;
     switch (message) {
     case WM_CLOSE:
         // Keep the HWND alive until the renderer has released its swapchain.
         closed_ = true;
         return 0;
     case WM_LBUTTONDOWN:
-        orbiting_ = !gui_platform_ || !ImGui::GetIO().WantCaptureMouse;
+        SetCapture(window);
+        orbiting_ = true;
         last_mouse_ = POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
         return 0;
     case WM_MOUSEMOVE:
@@ -99,9 +82,12 @@ LRESULT application::Window::handle_message(HWND window, UINT message, WPARAM w,
         }
         break;
     case WM_LBUTTONUP:
-    case WM_CAPTURECHANGED:
     case WM_CANCELMODE:
     case WM_KILLFOCUS:
+        orbiting_ = false;
+        if (GetCapture() == window) ReleaseCapture();
+        break;
+    case WM_CAPTURECHANGED:
         orbiting_ = false;
         break;
     case WM_DPICHANGED: {
@@ -112,7 +98,6 @@ LRESULT application::Window::handle_message(HWND window, UINT message, WPARAM w,
         break;
     }
     }
-    if (gui_handled) return gui_handled;
     return DefWindowProcW(window, message, w, l);
 }
 
